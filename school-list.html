@@ -4,177 +4,160 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nearby Schools List</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f8f9fa;
-            margin: 0;
-            padding: 0;
-        }
-        .container {
-                    #back-btn:hover {
-                        background: #495057 !important;
-                        color: #fff;
-                    }
-            max-width: 1400px;
-            margin: 40px auto;
-            background: #fff;
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            padding: 40px 32px;
-        }
-        h1 {
-            text-align: center;
-            color: #2c3e50;
-        }
-        .table-wrapper {
-            width: 100%;
-            overflow-x: auto;
-        }
-        table {
-            width: 100%;
-            min-width: 1100px;
-            border-collapse: collapse;
-            margin-top: 24px;
-        }
-        th, td {
-            padding: 12px 8px;
-            border-bottom: 1px solid #e1e1e1;
-            text-align: left;
-        }
-        th {
-            background: #007bff;
-            color: #fff;
-        }
-        tr:hover {
-            background: #f1f7ff;
-        }
-        @media (max-width: 600px) {
-            .container { padding: 8px; }
-            table, thead, tbody, th, td, tr { display: block; }
-            th { position: absolute; left: -9999px; top: -9999px; }
-            td { border: none; position: relative; padding-left: 50%; }
-            td:before {
-                position: absolute;
-                left: 8px;
-                top: 12px;
-                white-space: nowrap;
-                font-weight: bold;
-            }
-            td:nth-of-type(1):before { content: "Name"; }
-            td:nth-of-type(2):before { content: "Address"; }
-            td:nth-of-type(3):before { content: "Rating"; }
-            td:nth-of-type(4):before { content: "User Ratings"; }
-            td:nth-of-type(5):before { content: "Latitude"; }
-            td:nth-of-type(6):before { content: "Longitude"; }
-        }
-    </style>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <button id="back-btn" style="margin-bottom: 18px; float: right; background: #cbd2d8;">Back</button>
-        <h1>Nearby Schools List</h1>
-        <div class="table-wrapper">
-            <table id="schools-table">
-                <caption id="school-count" style="caption-side: top; text-align: right; font-weight: bold; color: #007bff;"></caption>
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Name</th>
-                        <th>Address</th>
-                        <th>Rating</th>
-                        <th>User Ratings</th>
-                        <th>Latitude</th>
-                        <th>Longitude</th>
-                        <th>Distance (km)</th>
-                        <th>Website / Facebook</th>
-                        <th>View Maps</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <!-- School rows will be inserted here by JavaScript -->
-                </tbody>
-            </table>
+    <div class="bg-blobs" aria-hidden="true">
+        <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    </div>
+
+    <div class="page">
+        <div class="topbar">
+            <div>
+                <h1>Nearby <span class="grad-text">schools</span></h1>
+                <p class="where" id="where">Loading results…</p>
+            </div>
+            <a class="btn-ghost small" href="index.html">← New search</a>
+        </div>
+
+        <section class="stats" aria-label="Summary">
+            <div class="stat glass"><div class="value" id="stat-total">–</div><div class="label">Schools found</div></div>
+            <div class="stat glass"><div class="value" id="stat-nearest">–</div><div class="label">Nearest school</div></div>
+            <div class="stat glass"><div class="value" id="stat-rating">–</div><div class="label">Average rating</div></div>
+            <div class="stat glass"><div class="value" id="stat-web">–</div><div class="label">With a website</div></div>
+        </section>
+
+        <div class="toolbar glass">
+            <div class="input-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+                <input type="search" id="filter" placeholder="Filter by name or address" aria-label="Filter schools">
+            </div>
+            <select id="sort" aria-label="Sort schools">
+                <option value="distance">Sort: nearest first</option>
+                <option value="rating">Sort: highest rated</option>
+                <option value="reviews">Sort: most reviews</option>
+                <option value="name">Sort: name A–Z</option>
+            </select>
+            <label class="toggle"><input type="checkbox" id="only-web"> Has website</label>
+        </div>
+
+        <p class="where" id="showing" aria-live="polite"></p>
+        <div class="grid" id="grid">
+            <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+            <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
         </div>
     </div>
+
     <script>
-    document.getElementById('back-btn').onclick = function() {
-        window.location.href = 'index.html';
-    };
-        fetch('schools.json?' + new Date().getTime())
-            .then(response => response.json())
-            .then(schools => {
-                const tbody = document.querySelector('#schools-table tbody');
+    const $ = id => document.getElementById(id);
+    const grid = $('grid');
+    let schools = [];
 
-                // Prompt for user's location
-                let userLat = null, userLng = null;
-                if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(function(position) {
-                        userLat = position.coords.latitude;
-                        userLng = position.coords.longitude;
-                        renderTable();
-                    }, function() {
-                        renderTable(); // fallback if denied
-                    });
-                } else {
-                    renderTable();
-                }
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : null;
+    const fmtDist = m => m == null ? null : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`;
 
-                function haversine(lat1, lon1, lat2, lon2) {
-                    function toRad(x) { return x * Math.PI / 180; }
-                    const R = 6371; // km
-                    const dLat = toRad(lat2 - lat1);
-                    const dLon = toRad(lon2 - lon1);
-                    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                                        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-                                        Math.sin(dLon/2) * Math.sin(dLon/2);
-                    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-                    return R * c;
-                }
+    function haversine(lat1, lon1, lat2, lon2) {
+        const toRad = x => x * Math.PI / 180, R = 6371000;
+        const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
 
-                function renderTable() {
-                    tbody.innerHTML = '';
-                    // Compute distances and sort
-                    let schoolsWithDistance = schools.map(school => {
-                        let distance = '';
-                        if (userLat !== null && userLng !== null) {
-                            distance = haversine(userLat, userLng, school.latitude, school.longitude);
-                        }
-                        return { ...school, _distance: distance };
-                    });
-                    if (userLat !== null && userLng !== null) {
-                        schoolsWithDistance.sort((a, b) => a._distance - b._distance);
-                    }
-                    schoolsWithDistance.forEach((school, idx) => {
-                        let distance = '';
-                        if (school._distance !== '') {
-                            distance = school._distance.toFixed(2);
-                        }
-                        const tr = document.createElement('tr');
-                        tr.innerHTML = `
-                            <td>${idx + 1}</td>
-                            <td>${school.name || ''}</td>
-                            <td>${school.address || ''}</td>
-                            <td>${school.rating !== undefined && school.rating !== null ? school.rating : ''}</td>
-                            <td>${school.user_ratings_total !== undefined && school.user_ratings_total !== null ? school.user_ratings_total : ''}</td>
-                            <td>${school.latitude}</td>
-                            <td>${school.longitude}</td>
-                            <td>${distance}</td>
-                            <td>
-                                ${school.website ? `<a href="${school.website}" target="_blank" rel="noopener">Website</a>` : ''}
-                                ${school.facebook ? `<br><a href="${school.facebook}" target="_blank" rel="noopener">Facebook</a>` : ''}
-                            </td>
-                            <td><button onclick="window.open('https://www.google.com/maps?q=' + encodeURIComponent('${school.latitude},${school.longitude}'), '_blank')">View on Map</button></td>
-                        `;
-                        tbody.appendChild(tr);
-                    });
-                    // Show total count
-                    document.getElementById('school-count').textContent = `Total Schools: ${schools.length}`;
-                }
-            })
-            .catch(err => {
-                document.querySelector('#schools-table tbody').innerHTML = '<tr><td colspan="9">Could not load schools.json</td></tr>';
+    function stars(rating) {
+        if (rating == null) return '<span class="no-rating">No rating yet</span>';
+        const full = Math.round(rating);
+        return `<span class="stars" aria-label="${rating} out of 5">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span> ${rating.toFixed(1)}`;
+    }
+
+    function card(s, i) {
+        const web = safeUrl(s.website), fb = safeUrl(s.facebook);
+        const dist = fmtDist(s.distance_m);
+        const mapUrl = s.place_id
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name)}&query_place_id=${encodeURIComponent(s.place_id)}`
+            : `https://www.google.com/maps?q=${encodeURIComponent(s.latitude + ',' + s.longitude)}`;
+        return `
+        <article class="school glass" style="animation-delay:${Math.min(i, 20) * 40}ms">
+            <div class="school-head">
+                <div class="rank">${i + 1}</div>
+                <div>
+                    <h3>${esc(s.name)}</h3>
+                    <p class="addr">${esc(s.address)}</p>
+                </div>
+            </div>
+            <div class="meta">
+                ${dist ? `<span class="badge dist ${s.distance_m < 1000 ? 'near' : ''}">📍 ${dist}</span>` : ''}
+                <span class="badge">${stars(s.rating)}</span>
+                ${s.user_ratings_total ? `<span class="badge">💬 ${s.user_ratings_total.toLocaleString()} reviews</span>` : ''}
+            </div>
+            <div class="actions">
+                <a class="map" href="${esc(mapUrl)}" target="_blank" rel="noopener">View on map</a>
+                ${web ? `<a href="${web}" target="_blank" rel="noopener">Website</a>` : ''}
+                ${fb ? `<a href="${fb}" target="_blank" rel="noopener">Facebook</a>` : ''}
+            </div>
+        </article>`;
+    }
+
+    function render() {
+        const q = $('filter').value.trim().toLowerCase();
+        const onlyWeb = $('only-web').checked;
+        const sort = $('sort').value;
+        const list = schools.filter(s =>
+            (!q || `${s.name} ${s.address}`.toLowerCase().includes(q)) && (!onlyWeb || s.website));
+        const by = {
+            distance: (a, b) => (a.distance_m ?? Infinity) - (b.distance_m ?? Infinity),
+            rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.user_ratings_total ?? 0) - (a.user_ratings_total ?? 0),
+            reviews: (a, b) => (b.user_ratings_total ?? 0) - (a.user_ratings_total ?? 0),
+            name: (a, b) => String(a.name).localeCompare(String(b.name)),
+        };
+        list.sort(by[sort]);
+        $('showing').textContent = list.length === schools.length ? '' : `Showing ${list.length} of ${schools.length}`;
+        grid.innerHTML = list.length ? list.map(card).join('') :
+            `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div>
+             <p>${schools.length ? 'No schools match your filter.' : 'No schools found. Try a bigger radius.'}</p></div>`;
+    }
+
+    function renderStats() {
+        $('stat-total').textContent = schools.length;
+        const nearest = schools.reduce((m, s) => s.distance_m != null && (m == null || s.distance_m < m) ? s.distance_m : m, null);
+        $('stat-nearest').textContent = fmtDist(nearest) ?? '–';
+        const rated = schools.filter(s => s.rating != null);
+        $('stat-rating').textContent = rated.length
+            ? '★ ' + (rated.reduce((t, s) => t + s.rating, 0) / rated.length).toFixed(1) : '–';
+        $('stat-web').textContent = schools.filter(s => s.website).length;
+    }
+
+    // Older result files have no distance_m: fall back to the browser's location
+    function fillMissingDistances() {
+        if (schools.every(s => s.distance_m != null) || !navigator.geolocation) return Promise.resolve();
+        return new Promise(resolve => navigator.geolocation.getCurrentPosition(pos => {
+            schools.forEach(s => {
+                if (s.distance_m == null) s.distance_m = haversine(pos.coords.latitude, pos.coords.longitude, s.latitude, s.longitude);
             });
+            resolve();
+        }, () => resolve(), { timeout: 8000 }));
+    }
+
+    Promise.all([
+        fetch('schools.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+        fetch('search_meta.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(async ([data, meta]) => {
+        schools = Array.isArray(data) ? data : [];
+        $('where').textContent = meta
+            ? `Within ${fmtDist(meta.radius_m)} of ${meta.formatted_address || meta.address}`
+            : 'Results from the last search';
+        await fillMissingDistances();
+        renderStats();
+        render();
+    }).catch(() => {
+        $('where').textContent = '';
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">📭</div>
+            <p>Could not load results. <a href="index.html">Run a search</a> first.</p></div>`;
+    });
+
+    $('filter').addEventListener('input', render);
+    $('sort').addEventListener('change', render);
+    $('only-web').addEventListener('change', render);
     </script>
 </body>
 </html>
