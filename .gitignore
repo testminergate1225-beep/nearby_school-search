@@ -1,0 +1,5 @@
+# Python Virtual environment
+.venv/
+
+# Secret and Keys
+.env
